@@ -1,0 +1,10 @@
+
+> warehouse-accounting-frontend@0.1.0 start
+> next start -p 3001
+
+   ▲ Next.js 15.5.14
+   - Local:        http://localhost:3001
+   - Network:      http://10.106.0.140:3001
+
+ ✓ Starting...
+ ✓ Ready in 616ms

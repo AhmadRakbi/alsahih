@@ -1,0 +1,75 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --color-background: 247 243 234;
+  --color-foreground: 31 26 23;
+  --color-panel: 255 253 248;
+  --color-border: 222 212 193;
+  --color-accent: 141 91 44;
+  --color-accent-soft: 239 226 207;
+  --color-muted: 127 115 102;
+  --color-success: 31 122 77;
+  --color-warning: 168 106 0;
+  --color-danger: 176 58 46;
+}
+
+.dark {
+  color-scheme: dark;
+  --color-background: 19 21 24;
+  --color-foreground: 242 236 228;
+  --color-panel: 28 31 36;
+  --color-border: 70 62 52;
+  --color-accent: 191 142 85;
+  --color-accent-soft: 61 48 34;
+  --color-muted: 179 168 153;
+  --color-success: 80 181 122;
+  --color-warning: 227 176 73;
+  --color-danger: 222 97 89;
+}
+
+html {
+  direction: rtl;
+  background: rgb(var(--color-background));
+}
+
+body {
+  @apply bg-background text-foreground min-h-screen;
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--color-accent)) rgb(var(--color-accent-soft));
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--color-accent));
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgb(var(--color-accent-soft));
+}
+
+@media print {
+  body {
+    background: white !important;
+  }
+
+  .print\:hidden {
+    display: none !important;
+  }
+
+  .print\:grid-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}

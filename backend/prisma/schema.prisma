@@ -1,0 +1,1538 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  LOCKED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+}
+
+enum ClientPlatform {
+  WEB
+  DESKTOP
+  MOBILE
+}
+
+enum DocumentStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  CANCELLED
+}
+
+enum TripStatus {
+  DRAFT
+  OPEN
+  IN_PROGRESS
+  CLOSED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+enum LocationType {
+  WAREHOUSE
+  VEHICLE
+}
+
+enum OperatorType {
+  SALES_REP
+  DRIVER
+  MULTI_ROLE
+}
+
+enum CashHolderType {
+  CASHBOX
+  VEHICLE
+}
+
+enum TransferPurpose {
+  GENERAL_TRANSFER
+  VEHICLE_LOAD
+  RETURN_TO_WAREHOUSE
+}
+
+enum SalePaymentMode {
+  CASH
+  CREDIT
+  MIXED
+}
+
+enum AllocationStatus {
+  ALLOCATED
+  PARTIALLY_ALLOCATED
+  REVERSED
+}
+
+enum AdjustmentDirection {
+  INCREASE
+  DECREASE
+}
+
+enum PaymentMethodType {
+  CASH
+  BANK_TRANSFER
+  CHEQUE
+  OTHER
+}
+
+enum ReasonType {
+  RETURN
+  ADJUSTMENT
+  CANCELLATION
+  SETTLEMENT
+  OTHER
+}
+
+enum OpeningBalanceTargetType {
+  INVENTORY
+  CUSTOMER
+  SUPPLIER
+  CASH
+  VEHICLE_CUSTODY
+}
+
+enum StockMovementType {
+  OPENING
+  PURCHASE_RECEIPT
+  TRANSFER_IN
+  TRANSFER_OUT
+  SALE_OUT
+  RETURN_IN
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+}
+
+enum CustomerLedgerEntryType {
+  OPENING
+  SALE
+  RECEIPT
+  RETURN
+  ADJUSTMENT
+}
+
+enum SupplierLedgerEntryType {
+  OPENING
+  PURCHASE
+  PAYMENT
+  ADJUSTMENT
+}
+
+enum LedgerEntrySide {
+  DEBIT
+  CREDIT
+}
+
+enum CashMovementType {
+  IN
+  OUT
+}
+
+enum CounterpartyType {
+  CUSTOMER
+  SUPPLIER
+  OPERATOR
+  VEHICLE
+  INTERNAL
+  OTHER
+}
+
+enum CustodyDimension {
+  STOCK
+  CASH
+}
+
+enum VehicleCustodyMovementType {
+  OPENING
+  LOAD_IN
+  RETURN_OUT
+  SALE_OUT
+  CUSTOMER_RETURN_IN
+  CASH_SALE_IN
+  RECEIPT_IN
+  REFUND_OUT
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  SETTLEMENT_OUT
+}
+
+enum ApprovalActionType {
+  CREATE
+  SUBMIT
+  APPROVE
+  CANCEL
+  REOPEN
+  REVERSE
+}
+
+enum AuditActionType {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  APPROVE
+  CANCEL
+  REVERSE
+}
+
+enum LedgerEntryStatus {
+  POSTED
+  REVERSED
+}
+
+model User {
+  id                    String             @id @default(uuid())
+  username              String             @unique @db.VarChar(50)
+  email                 String?            @unique @db.VarChar(150)
+  fullName              String             @map("full_name") @db.VarChar(150)
+  passwordHash          String             @map("password_hash") @db.VarChar(255)
+  status                UserStatus
+  subscriptionStatus    SubscriptionStatus @default(ACTIVE) @map("subscription_status")
+  subscriptionStartDate DateTime?          @map("subscription_start_date") @db.Date
+  subscriptionEndDate   DateTime?          @map("subscription_end_date") @db.Date
+  planType              String?            @map("plan_type") @db.VarChar(100)
+  maxConcurrentSessions Int?               @map("max_concurrent_sessions")
+  operatorId            String?            @unique @map("operator_id")
+  lastLoginAt           DateTime?          @map("last_login_at") @db.DateTime(6)
+  createdAt             DateTime           @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy             String?            @map("created_by")
+  updatedAt             DateTime?          @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy             String?            @map("updated_by")
+  deletedAt             DateTime?          @map("deleted_at") @db.DateTime(6)
+  deletedBy             String?            @map("deleted_by")
+
+  operator     Operator?   @relation("UserOperator", fields: [operatorId], references: [id])
+  userRoles    UserRole[]
+  authSessions AuthSession[]
+  auditLogs    AuditLog[]  @relation("AuditLogActor")
+
+  @@index([status])
+  @@index([subscriptionStatus])
+  @@index([subscriptionEndDate])
+  @@map("users")
+}
+
+model AuthSession {
+  id               String         @id @default(uuid())
+  userId           String         @map("user_id")
+  clientPlatform   ClientPlatform @map("client_platform")
+  clientName       String?        @map("client_name") @db.VarChar(150)
+  refreshTokenHash String         @map("refresh_token_hash") @db.VarChar(255)
+  refreshTokenId   String         @unique @map("refresh_token_id") @db.VarChar(64)
+  lastSeenAt       DateTime       @default(now()) @map("last_seen_at") @db.DateTime(6)
+  expiresAt        DateTime       @map("expires_at") @db.DateTime(6)
+  revokedAt        DateTime?      @map("revoked_at") @db.DateTime(6)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy        String?        @map("created_by")
+
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
+
+model Role {
+  id          String           @id @default(uuid())
+  code        String           @unique @db.VarChar(50)
+  name        String           @db.VarChar(100)
+  description String?          @db.Text
+  isActive    Boolean          @default(true) @map("is_active")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy   String?          @map("created_by")
+  updatedAt   DateTime?        @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy   String?          @map("updated_by")
+  deletedAt   DateTime?        @map("deleted_at") @db.DateTime(6)
+  deletedBy   String?          @map("deleted_by")
+
+  userRoles   UserRole[]
+  permissions RolePermission[]
+
+  @@index([isActive])
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid())
+  code        String           @unique @db.VarChar(100)
+  moduleName  String           @map("module_name") @db.VarChar(100)
+  actionName  String           @map("action_name") @db.VarChar(50)
+  description String?          @db.Text
+  isActive    Boolean          @default(true) @map("is_active")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy   String?          @map("created_by")
+  updatedAt   DateTime?        @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy   String?          @map("updated_by")
+  deletedAt   DateTime?        @map("deleted_at") @db.DateTime(6)
+  deletedBy   String?          @map("deleted_by")
+
+  roles       RolePermission[]
+
+  @@unique([moduleName, actionName])
+  @@index([moduleName])
+  @@index([isActive])
+  @@map("permissions")
+}
+
+model UserRole {
+  userId     String   @map("user_id")
+  roleId     String   @map("role_id")
+  assignedAt DateTime @default(now()) @map("assigned_at") @db.DateTime(6)
+  assignedBy String?  @map("assigned_by")
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id")
+  permissionId String     @map("permission_id")
+  assignedAt   DateTime   @default(now()) @map("assigned_at") @db.DateTime(6)
+  assignedBy   String?    @map("assigned_by")
+
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model ProductCategory {
+  id         String            @id @default(uuid())
+  code       String            @unique @db.VarChar(50)
+  name       String            @db.VarChar(150)
+  parentId   String?           @map("parent_id")
+  isActive   Boolean           @default(true) @map("is_active")
+  notes      String?           @db.Text
+  createdAt  DateTime          @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy  String?           @map("created_by")
+  updatedAt  DateTime?         @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy  String?           @map("updated_by")
+  deletedAt  DateTime?         @map("deleted_at") @db.DateTime(6)
+  deletedBy  String?           @map("deleted_by")
+
+  parent     ProductCategory?  @relation("ProductCategoryHierarchy", fields: [parentId], references: [id])
+  children   ProductCategory[] @relation("ProductCategoryHierarchy")
+  products   Product[]
+
+  @@index([parentId])
+  @@index([isActive])
+  @@map("product_categories")
+}
+
+model ProductOrigin {
+  id        String    @id @default(uuid())
+  code      String    @unique @db.VarChar(50)
+  name      String    @unique @db.VarChar(150)
+  isActive  Boolean   @default(true) @map("is_active")
+  notes     String?   @db.Text
+  createdAt DateTime  @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy String?   @map("created_by")
+  updatedAt DateTime? @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy String?   @map("updated_by")
+  deletedAt DateTime? @map("deleted_at") @db.DateTime(6)
+  deletedBy String?   @map("deleted_by")
+
+  @@index([isActive])
+  @@map("product_origins")
+}
+
+model Unit {
+  id             String    @id @default(uuid())
+  code           String    @unique @db.VarChar(50)
+  name           String    @db.VarChar(100)
+  symbol         String?   @db.VarChar(20)
+  precisionScale Int       @default(2) @map("precision_scale")
+  isActive       Boolean   @default(true) @map("is_active")
+  notes          String?   @db.Text
+  createdAt      DateTime  @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy      String?   @map("created_by")
+  updatedAt      DateTime? @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy      String?   @map("updated_by")
+  deletedAt      DateTime? @map("deleted_at") @db.DateTime(6)
+  deletedBy      String?   @map("deleted_by")
+
+  products       Product[]
+
+  @@index([isActive])
+  @@map("units")
+}
+
+model Product {
+  id                   String           @id @default(uuid())
+  code                 String           @unique @db.VarChar(50)
+  name                 String           @db.VarChar(150)
+  origin               String?          @db.VarChar(150)
+  sku                  String?          @unique @db.VarChar(50)
+  barcode              String?          @unique @db.VarChar(100)
+  productCategoryId    String?          @map("product_category_id")
+  baseUnitId           String           @map("base_unit_id")
+  defaultPurchasePrice Decimal?         @map("default_purchase_price") @db.Decimal(18, 6)
+  defaultSalePrice     Decimal?         @map("default_sale_price") @db.Decimal(18, 6)
+  minSalePrice         Decimal?         @map("min_sale_price") @db.Decimal(18, 6)
+  allowNegativeSale    Boolean          @default(false) @map("allow_negative_sale")
+  isActive             Boolean          @default(true) @map("is_active")
+  notes                String?          @db.Text
+  createdAt            DateTime         @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy            String?          @map("created_by")
+  updatedAt            DateTime?        @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy            String?          @map("updated_by")
+  deletedAt            DateTime?        @map("deleted_at") @db.DateTime(6)
+  deletedBy            String?          @map("deleted_by")
+
+  category             ProductCategory? @relation(fields: [productCategoryId], references: [id])
+  baseUnit             Unit             @relation(fields: [baseUnitId], references: [id])
+
+  @@index([productCategoryId])
+  @@index([baseUnitId])
+  @@index([isActive])
+  @@map("products")
+}
+
+model Supplier {
+  id                     String    @id @default(uuid())
+  code                   String    @unique @db.VarChar(50)
+  name                   String    @db.VarChar(150)
+  phone                  String?   @db.VarChar(50)
+  mobile                 String?   @db.VarChar(50)
+  email                  String?   @db.VarChar(150)
+  address                String?   @db.Text
+  contactName            String?   @map("contact_name") @db.VarChar(150)
+  defaultPaymentTermDays Int?      @map("default_payment_term_days")
+  taxNo                  String?   @map("tax_no") @db.VarChar(50)
+  isActive               Boolean   @default(true) @map("is_active")
+  notes                  String?   @db.Text
+  createdAt              DateTime  @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy              String?   @map("created_by")
+  updatedAt              DateTime? @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy              String?   @map("updated_by")
+  deletedAt              DateTime? @map("deleted_at") @db.DateTime(6)
+  deletedBy              String?   @map("deleted_by")
+
+  @@index([isActive])
+  @@map("suppliers")
+}
+
+model Customer {
+  id                     String     @id @default(uuid())
+  code                   String     @unique @db.VarChar(50)
+  name                   String     @db.VarChar(150)
+  phone                  String?    @db.VarChar(50)
+  mobile                 String?    @db.VarChar(50)
+  email                  String?    @db.VarChar(150)
+  address                String?    @db.Text
+  contactName            String?    @map("contact_name") @db.VarChar(150)
+  routeAreaId            String?    @map("route_area_id")
+  creditLimit            Decimal    @default(0) @map("credit_limit") @db.Decimal(18, 2)
+  defaultPaymentTermDays Int?       @map("default_payment_term_days")
+  allowCredit            Boolean    @default(true) @map("allow_credit")
+  isActive               Boolean    @default(true) @map("is_active")
+  notes                  String?    @db.Text
+  createdAt              DateTime   @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy              String?    @map("created_by")
+  updatedAt              DateTime?  @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy              String?    @map("updated_by")
+  deletedAt              DateTime?  @map("deleted_at") @db.DateTime(6)
+  deletedBy              String?    @map("deleted_by")
+
+  routeArea              RouteArea? @relation(fields: [routeAreaId], references: [id])
+
+  @@index([routeAreaId])
+  @@index([isActive])
+  @@map("customers")
+}
+
+model Operator {
+  id                     String      @id @default(uuid())
+  code                   String      @unique @db.VarChar(50)
+  name                   String      @db.VarChar(150)
+  operatorType           OperatorType @map("operator_type")
+  phone                  String?     @db.VarChar(50)
+  nationalId             String?     @unique @map("national_id") @db.VarChar(50)
+  hireDate               DateTime?   @map("hire_date") @db.Date
+  isActive               Boolean     @default(true) @map("is_active")
+  notes                  String?     @db.Text
+  createdAt              DateTime    @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy              String?     @map("created_by")
+  updatedAt              DateTime?   @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy              String?     @map("updated_by")
+  deletedAt              DateTime?   @map("deleted_at") @db.DateTime(6)
+  deletedBy              String?     @map("deleted_by")
+
+  user                   User?       @relation("UserOperator")
+  responsibleCashHolders CashHolder[] @relation("CashHolderResponsibleOperator")
+  defaultSalesRepVehicles Vehicle[]  @relation("VehicleDefaultSalesRep")
+  defaultDriverVehicles   Vehicle[]  @relation("VehicleDefaultDriver")
+
+  @@index([operatorType])
+  @@index([isActive])
+  @@map("operators")
+}
+
+model StorageLocation {
+  id                 String       @id @default(uuid())
+  code               String       @unique @db.VarChar(50)
+  name               String       @db.VarChar(150)
+  locationType       LocationType @map("location_type")
+  allowDirectSales   Boolean      @default(false) @map("allow_direct_sales")
+  allowNegativeStock Boolean      @default(false) @map("allow_negative_stock")
+  address            String?      @db.Text
+  isActive           Boolean      @default(true) @map("is_active")
+  notes              String?      @db.Text
+  createdAt          DateTime     @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy          String?      @map("created_by")
+  updatedAt          DateTime?    @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy          String?      @map("updated_by")
+  deletedAt          DateTime?    @map("deleted_at") @db.DateTime(6)
+  deletedBy          String?      @map("deleted_by")
+
+  vehicle            Vehicle?     @relation("VehicleStorageLocation")
+
+  @@index([locationType])
+  @@index([isActive])
+  @@map("storage_locations")
+}
+
+model Vehicle {
+  id                String          @id @default(uuid())
+  code              String          @unique @db.VarChar(50)
+  name              String          @db.VarChar(150)
+  plateNo           String?         @unique @map("plate_no") @db.VarChar(50)
+  storageLocationId String          @unique @map("storage_location_id")
+  cashHolderId      String          @unique @map("cash_holder_id")
+  defaultSalesRepId String?         @map("default_sales_rep_id")
+  defaultDriverId   String?         @map("default_driver_id")
+  isActive          Boolean         @default(true) @map("is_active")
+  notes             String?         @db.Text
+  createdAt         DateTime        @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy         String?         @map("created_by")
+  updatedAt         DateTime?       @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy         String?         @map("updated_by")
+  deletedAt         DateTime?       @map("deleted_at") @db.DateTime(6)
+  deletedBy         String?         @map("deleted_by")
+
+  storageLocation   StorageLocation @relation("VehicleStorageLocation", fields: [storageLocationId], references: [id])
+  cashHolder        CashHolder      @relation("VehicleCashHolder", fields: [cashHolderId], references: [id])
+  defaultSalesRep   Operator?       @relation("VehicleDefaultSalesRep", fields: [defaultSalesRepId], references: [id])
+  defaultDriver     Operator?       @relation("VehicleDefaultDriver", fields: [defaultDriverId], references: [id])
+
+  @@index([defaultSalesRepId])
+  @@index([defaultDriverId])
+  @@index([isActive])
+  @@map("vehicles")
+}
+
+model CashHolder {
+  id                    String         @id @default(uuid())
+  code                  String         @unique @db.VarChar(50)
+  name                  String         @db.VarChar(150)
+  holderType            CashHolderType @map("holder_type")
+  responsibleOperatorId String?        @map("responsible_operator_id")
+  isActive              Boolean        @default(true) @map("is_active")
+  notes                 String?        @db.Text
+  createdAt             DateTime       @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy             String?        @map("created_by")
+  updatedAt             DateTime?      @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy             String?        @map("updated_by")
+  deletedAt             DateTime?      @map("deleted_at") @db.DateTime(6)
+  deletedBy             String?        @map("deleted_by")
+
+  responsibleOperator   Operator?      @relation("CashHolderResponsibleOperator", fields: [responsibleOperatorId], references: [id])
+  vehicle               Vehicle?       @relation("VehicleCashHolder")
+
+  @@index([holderType])
+  @@index([responsibleOperatorId])
+  @@index([isActive])
+  @@map("cash_holders")
+}
+
+model PaymentMethod {
+  id         String            @id @default(uuid())
+  code       String            @unique @db.VarChar(50)
+  name       String            @db.VarChar(100)
+  methodType PaymentMethodType @map("method_type")
+  isActive   Boolean           @default(true) @map("is_active")
+  notes      String?           @db.Text
+  createdAt  DateTime          @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy  String?           @map("created_by")
+  updatedAt  DateTime?         @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy  String?           @map("updated_by")
+  deletedAt  DateTime?         @map("deleted_at") @db.DateTime(6)
+  deletedBy  String?           @map("deleted_by")
+
+  @@index([methodType])
+  @@index([isActive])
+  @@map("payment_methods")
+}
+
+model RouteArea {
+  id         String     @id @default(uuid())
+  code       String     @unique @db.VarChar(50)
+  name       String     @db.VarChar(150)
+  isActive   Boolean    @default(true) @map("is_active")
+  notes      String?    @db.Text
+  createdAt  DateTime   @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy  String?    @map("created_by")
+  updatedAt  DateTime?  @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy  String?    @map("updated_by")
+  deletedAt  DateTime?  @map("deleted_at") @db.DateTime(6)
+  deletedBy  String?    @map("deleted_by")
+
+  customers  Customer[]
+
+  @@index([isActive])
+  @@map("route_areas")
+}
+
+model ReasonCode {
+  id         String     @id @default(uuid())
+  code       String     @unique @db.VarChar(50)
+  name       String     @db.VarChar(150)
+  reasonType ReasonType @map("reason_type")
+  isActive   Boolean    @default(true) @map("is_active")
+  notes      String?    @db.Text
+  createdAt  DateTime   @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy  String?    @map("created_by")
+  updatedAt  DateTime?  @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy  String?    @map("updated_by")
+  deletedAt  DateTime?  @map("deleted_at") @db.DateTime(6)
+  deletedBy  String?    @map("deleted_by")
+
+  @@index([reasonType])
+  @@index([isActive])
+  @@map("reason_codes")
+}
+
+model DocumentType {
+  id          String     @id @default(uuid())
+  code        String     @unique @db.VarChar(100)
+  name        String     @db.VarChar(150)
+  domainGroup String     @map("domain_group") @db.VarChar(50)
+  isActive    Boolean    @default(true) @map("is_active")
+  createdAt   DateTime   @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy   String?    @map("created_by")
+  updatedAt   DateTime?  @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy   String?    @map("updated_by")
+  deletedAt   DateTime?  @map("deleted_at") @db.DateTime(6)
+  deletedBy   String?    @map("deleted_by")
+
+  auditLogs   AuditLog[]
+
+  @@index([domainGroup])
+  @@index([isActive])
+  @@map("document_types")
+}
+
+model AuditLog {
+  id             String        @id @default(uuid())
+  actorUserId    String?       @map("actor_user_id")
+  documentTypeId String?       @map("document_type_id")
+  entityName     String        @map("entity_name") @db.VarChar(100)
+  entityId       String?       @map("entity_id")
+  actionType     AuditActionType @map("action_type")
+  beforeData     Json?         @map("before_data")
+  afterData      Json?         @map("after_data")
+  ipAddress      String?       @map("ip_address") @db.VarChar(64)
+  userAgent      String?       @map("user_agent") @db.VarChar(255)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.DateTime(6)
+
+  actorUser      User?         @relation("AuditLogActor", fields: [actorUserId], references: [id])
+  documentType   DocumentType? @relation(fields: [documentTypeId], references: [id])
+
+  @@index([entityName, entityId])
+  @@index([actorUserId])
+  @@index([documentTypeId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model OpeningBalanceDocument {
+  id            String         @id @default(uuid())
+  documentNo    String         @unique @map("document_no") @db.VarChar(50)
+  documentDate  DateTime       @map("document_date") @db.Date
+  postingDate   DateTime       @map("posting_date") @db.Date
+  effectiveDate DateTime       @map("effective_date") @db.Date
+  status        DocumentStatus
+  isLocked      Boolean        @default(false) @map("is_locked")
+  notes         String?        @db.Text
+  createdAt     DateTime       @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy     String?        @map("created_by")
+  updatedAt     DateTime?      @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy     String?        @map("updated_by")
+  submittedAt   DateTime?      @map("submitted_at") @db.DateTime(6)
+  submittedBy   String?        @map("submitted_by")
+  approvedAt    DateTime?      @map("approved_at") @db.DateTime(6)
+  approvedBy    String?        @map("approved_by")
+  cancelledAt   DateTime?      @map("cancelled_at") @db.DateTime(6)
+  cancelledBy   String?        @map("cancelled_by")
+  deletedAt     DateTime?      @map("deleted_at") @db.DateTime(6)
+  deletedBy     String?        @map("deleted_by")
+
+  @@index([status])
+  @@map("opening_balance_documents")
+}
+
+model OpeningBalanceLine {
+  id                       String                   @id @default(uuid())
+  openingBalanceDocumentId String                   @map("opening_balance_document_id")
+  lineNo                   Int                      @map("line_no")
+  targetType               OpeningBalanceTargetType @map("target_type")
+  productId                String?                  @map("product_id")
+  storageLocationId        String?                  @map("storage_location_id")
+  customerId               String?                  @map("customer_id")
+  supplierId               String?                  @map("supplier_id")
+  cashHolderId             String?                  @map("cash_holder_id")
+  vehicleId                String?                  @map("vehicle_id")
+  custodyDimension         CustodyDimension?        @map("custody_dimension")
+  signedQty                Decimal?                 @map("signed_qty") @db.Decimal(18, 6)
+  signedAmount             Decimal?                 @map("signed_amount") @db.Decimal(18, 2)
+  notes                    String?                  @db.Text
+  createdAt                DateTime                 @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy                String?                  @map("created_by")
+  updatedAt                DateTime?                @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy                String?                  @map("updated_by")
+
+  @@unique([openingBalanceDocumentId, lineNo])
+  @@index([targetType])
+  @@map("opening_balance_lines")
+}
+
+model ApprovalAction {
+  id           String             @id @default(uuid())
+  documentType String             @map("document_type") @db.VarChar(100)
+  documentId   String             @map("document_id")
+  actionType   ApprovalActionType @map("action_type")
+  fromStatus   String?            @map("from_status") @db.VarChar(50)
+  toStatus     String?            @map("to_status") @db.VarChar(50)
+  actionBy     String?            @map("action_by")
+  actionAt     DateTime           @default(now()) @map("action_at") @db.DateTime(6)
+  remarks      String?            @db.Text
+
+  @@index([documentType, documentId])
+  @@index([actionBy])
+  @@map("approval_actions")
+}
+
+model DocumentAttachment {
+  id            String    @id @default(uuid())
+  documentType  String    @map("document_type") @db.VarChar(100)
+  documentId    String    @map("document_id")
+  fileName      String    @map("file_name") @db.VarChar(255)
+  filePath      String    @map("file_path") @db.VarChar(500)
+  storageKey    String    @map("storage_key") @db.VarChar(500)
+  contentSha256 String?   @map("content_sha256") @db.VarChar(64)
+  mimeType      String?   @map("mime_type") @db.VarChar(100)
+  fileSizeBytes Int?      @map("file_size_bytes")
+  uploadedBy    String?   @map("uploaded_by")
+  uploadedAt    DateTime  @default(now()) @map("uploaded_at") @db.DateTime(6)
+  retentionUntil DateTime? @map("retention_until") @db.DateTime(6)
+  deletedAt     DateTime? @map("deleted_at") @db.DateTime(6)
+  notes         String?   @db.Text
+
+  @@index([documentType, documentId])
+  @@index([uploadedBy])
+  @@index([retentionUntil])
+  @@index([deletedAt])
+  @@map("document_attachments")
+}
+
+model DistributionTrip {
+  id               String     @id @default(uuid())
+  documentNo       String     @unique @map("document_no") @db.VarChar(50)
+  documentDate     DateTime   @map("document_date") @db.Date
+  postingDate      DateTime   @map("posting_date") @db.Date
+  status           TripStatus
+  tripDate         DateTime   @map("trip_date") @db.Date
+  vehicleId        String     @map("vehicle_id")
+  sourceLocationId String     @map("source_location_id")
+  salesRepId       String     @map("sales_rep_id")
+  driverId         String?    @map("driver_id")
+  routeAreaId      String?    @map("route_area_id")
+  startedAt        DateTime?  @map("started_at") @db.DateTime(6)
+  closedAt         DateTime?  @map("closed_at") @db.DateTime(6)
+  notes            String?    @db.Text
+  createdAt        DateTime   @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy        String?    @map("created_by")
+  updatedAt        DateTime?  @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy        String?    @map("updated_by")
+  submittedAt      DateTime?  @map("submitted_at") @db.DateTime(6)
+  submittedBy      String?    @map("submitted_by")
+  approvedAt       DateTime?  @map("approved_at") @db.DateTime(6)
+  approvedBy       String?    @map("approved_by")
+  cancelledAt      DateTime?  @map("cancelled_at") @db.DateTime(6)
+  cancelledBy      String?    @map("cancelled_by")
+  deletedAt        DateTime?  @map("deleted_at") @db.DateTime(6)
+  deletedBy        String?    @map("deleted_by")
+
+  @@index([tripDate])
+  @@index([vehicleId])
+  @@index([salesRepId])
+  @@index([status])
+  @@map("distribution_trips")
+}
+
+model VehicleSettlement {
+  id                    String         @id @default(uuid())
+  documentNo            String         @unique @map("document_no") @db.VarChar(50)
+  documentDate          DateTime       @map("document_date") @db.Date
+  postingDate           DateTime       @map("posting_date") @db.Date
+  status                DocumentStatus
+  distributionTripId    String         @unique @map("distribution_trip_id")
+  vehicleId             String         @map("vehicle_id")
+  salesRepId            String?        @map("sales_rep_id")
+  expectedCashAmount    Decimal        @default(0) @map("expected_cash_amount") @db.Decimal(18, 2)
+  actualCashAmount      Decimal        @default(0) @map("actual_cash_amount") @db.Decimal(18, 2)
+  cashDifferenceAmount  Decimal        @default(0) @map("cash_difference_amount") @db.Decimal(18, 2)
+  expectedStockQtyTotal Decimal?       @map("expected_stock_qty_total") @db.Decimal(18, 6)
+  actualStockQtyTotal   Decimal?       @map("actual_stock_qty_total") @db.Decimal(18, 6)
+  stockDifferenceQtyTotal Decimal?     @map("stock_difference_qty_total") @db.Decimal(18, 6)
+  differenceReasonCodeId String?       @map("difference_reason_code_id")
+  notes                 String?        @db.Text
+  createdAt             DateTime       @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy             String?        @map("created_by")
+  updatedAt             DateTime?      @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy             String?        @map("updated_by")
+  submittedAt           DateTime?      @map("submitted_at") @db.DateTime(6)
+  submittedBy           String?        @map("submitted_by")
+  approvedAt            DateTime?      @map("approved_at") @db.DateTime(6)
+  approvedBy            String?        @map("approved_by")
+  cancelledAt           DateTime?      @map("cancelled_at") @db.DateTime(6)
+  cancelledBy           String?        @map("cancelled_by")
+  deletedAt             DateTime?      @map("deleted_at") @db.DateTime(6)
+  deletedBy             String?        @map("deleted_by")
+
+  @@index([vehicleId])
+  @@index([status])
+  @@map("vehicle_settlements")
+}
+
+model PurchaseInvoice {
+  id                String         @id @default(uuid())
+  documentNo        String         @unique @map("document_no") @db.VarChar(50)
+  documentDate      DateTime       @map("document_date") @db.Date
+  postingDate       DateTime       @map("posting_date") @db.Date
+  status            DocumentStatus
+  supplierId        String         @map("supplier_id")
+  storageLocationId String         @map("storage_location_id")
+  supplierInvoiceNo String?        @map("supplier_invoice_no") @db.VarChar(100)
+  dueDate           DateTime?      @map("due_date") @db.Date
+  paymentStatus     PaymentStatus  @map("payment_status")
+  subtotalAmount    Decimal        @map("subtotal_amount") @db.Decimal(18, 2)
+  discountAmount    Decimal        @default(0) @map("discount_amount") @db.Decimal(18, 2)
+  taxAmount         Decimal        @default(0) @map("tax_amount") @db.Decimal(18, 2)
+  totalAmount       Decimal        @map("total_amount") @db.Decimal(18, 2)
+  settledAmount     Decimal        @default(0) @map("settled_amount") @db.Decimal(18, 2)
+  outstandingAmount Decimal        @default(0) @map("outstanding_amount") @db.Decimal(18, 2)
+  notes             String?        @db.Text
+  createdAt         DateTime       @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy         String?        @map("created_by")
+  updatedAt         DateTime?      @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy         String?        @map("updated_by")
+  submittedAt       DateTime?      @map("submitted_at") @db.DateTime(6)
+  submittedBy       String?        @map("submitted_by")
+  approvedAt        DateTime?      @map("approved_at") @db.DateTime(6)
+  approvedBy        String?        @map("approved_by")
+  cancelledAt       DateTime?      @map("cancelled_at") @db.DateTime(6)
+  cancelledBy       String?        @map("cancelled_by")
+  deletedAt         DateTime?      @map("deleted_at") @db.DateTime(6)
+  deletedBy         String?        @map("deleted_by")
+
+  @@unique([supplierId, supplierInvoiceNo])
+  @@index([supplierId])
+  @@index([storageLocationId])
+  @@index([paymentStatus])
+  @@index([status])
+  @@map("purchase_invoices")
+}
+
+model PurchaseInvoiceLine {
+  id                String    @id @default(uuid())
+  purchaseInvoiceId String    @map("purchase_invoice_id")
+  lineNo            Int       @map("line_no")
+  productId         String    @map("product_id")
+  unitId            String    @map("unit_id")
+  qty               Decimal   @db.Decimal(18, 6)
+  unitPrice         Decimal   @map("unit_price") @db.Decimal(18, 6)
+  discountAmount    Decimal   @default(0) @map("discount_amount") @db.Decimal(18, 2)
+  lineTotal         Decimal   @map("line_total") @db.Decimal(18, 2)
+  notes             String?   @db.Text
+  createdAt         DateTime  @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy         String?   @map("created_by")
+  updatedAt         DateTime? @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy         String?   @map("updated_by")
+
+  @@unique([purchaseInvoiceId, lineNo])
+  @@index([productId])
+  @@map("purchase_invoice_lines")
+}
+
+model SupplierPaymentVoucher {
+  id                String         @id @default(uuid())
+  documentNo        String         @unique @map("document_no") @db.VarChar(50)
+  documentDate      DateTime       @map("document_date") @db.Date
+  postingDate       DateTime       @map("posting_date") @db.Date
+  status            DocumentStatus
+  supplierId        String         @map("supplier_id")
+  cashHolderId      String         @map("cash_holder_id")
+  paymentMethodId   String         @map("payment_method_id")
+  referenceNo       String?        @map("reference_no") @db.VarChar(100)
+  totalAmount       Decimal        @map("total_amount") @db.Decimal(18, 2)
+  allocatedAmount   Decimal        @default(0) @map("allocated_amount") @db.Decimal(18, 2)
+  unallocatedAmount Decimal        @default(0) @map("unallocated_amount") @db.Decimal(18, 2)
+  notes             String?        @db.Text
+  createdAt         DateTime       @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy         String?        @map("created_by")
+  updatedAt         DateTime?      @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy         String?        @map("updated_by")
+  submittedAt       DateTime?      @map("submitted_at") @db.DateTime(6)
+  submittedBy       String?        @map("submitted_by")
+  approvedAt        DateTime?      @map("approved_at") @db.DateTime(6)
+  approvedBy        String?        @map("approved_by")
+  cancelledAt       DateTime?      @map("cancelled_at") @db.DateTime(6)
+  cancelledBy       String?        @map("cancelled_by")
+  deletedAt         DateTime?      @map("deleted_at") @db.DateTime(6)
+  deletedBy         String?        @map("deleted_by")
+
+  @@index([supplierId])
+  @@index([cashHolderId])
+  @@index([status])
+  @@map("supplier_payment_vouchers")
+}
+
+model SupplierPaymentAllocation {
+  id                       String           @id @default(uuid())
+  supplierPaymentVoucherId String           @map("supplier_payment_voucher_id")
+  purchaseInvoiceId        String           @map("purchase_invoice_id")
+  allocatedAmount          Decimal          @map("allocated_amount") @db.Decimal(18, 2)
+  allocationStatus         AllocationStatus @map("allocation_status")
+  createdAt                DateTime         @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy                String?          @map("created_by")
+
+  @@unique([supplierPaymentVoucherId, purchaseInvoiceId])
+  @@index([purchaseInvoiceId])
+  @@map("supplier_payment_allocations")
+}
+
+model StockTransferVoucher {
+  id                    String          @id @default(uuid())
+  documentNo            String          @unique @map("document_no") @db.VarChar(50)
+  documentDate          DateTime        @map("document_date") @db.Date
+  postingDate           DateTime        @map("posting_date") @db.Date
+  status                DocumentStatus
+  transferPurpose       TransferPurpose @map("transfer_purpose")
+  distributionTripId    String?         @map("distribution_trip_id")
+  sourceLocationId      String          @map("source_location_id")
+  destinationLocationId String          @map("destination_location_id")
+  reasonCodeId          String?         @map("reason_code_id")
+  notes                 String?         @db.Text
+  createdAt             DateTime        @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy             String?         @map("created_by")
+  updatedAt             DateTime?       @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy             String?         @map("updated_by")
+  submittedAt           DateTime?       @map("submitted_at") @db.DateTime(6)
+  submittedBy           String?         @map("submitted_by")
+  approvedAt            DateTime?       @map("approved_at") @db.DateTime(6)
+  approvedBy            String?         @map("approved_by")
+  cancelledAt           DateTime?       @map("cancelled_at") @db.DateTime(6)
+  cancelledBy           String?         @map("cancelled_by")
+  deletedAt             DateTime?       @map("deleted_at") @db.DateTime(6)
+  deletedBy             String?         @map("deleted_by")
+
+  @@index([distributionTripId])
+  @@index([sourceLocationId])
+  @@index([destinationLocationId])
+  @@index([status])
+  @@map("stock_transfer_vouchers")
+}
+
+model StockTransferLine {
+  id                    String    @id @default(uuid())
+  stockTransferVoucherId String   @map("stock_transfer_voucher_id")
+  lineNo                Int       @map("line_no")
+  productId             String    @map("product_id")
+  unitId                String    @map("unit_id")
+  qty                   Decimal   @db.Decimal(18, 6)
+  notes                 String?   @db.Text
+  createdAt             DateTime  @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy             String?   @map("created_by")
+  updatedAt             DateTime? @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy             String?   @map("updated_by")
+
+  @@unique([stockTransferVoucherId, lineNo])
+  @@index([productId])
+  @@map("stock_transfer_lines")
+}
+
+model SalesInvoice {
+  id                 String          @id @default(uuid())
+  documentNo         String          @unique @map("document_no") @db.VarChar(50)
+  documentDate       DateTime        @map("document_date") @db.Date
+  postingDate        DateTime        @map("posting_date") @db.Date
+  status             DocumentStatus
+  distributionTripId String?         @map("distribution_trip_id")
+  vehicleId          String?         @map("vehicle_id")
+  storageLocationId  String?         @map("storage_location_id")
+  cashHolderId       String?         @map("cash_holder_id")
+  customerId         String          @map("customer_id")
+  dueDate            DateTime?       @map("due_date") @db.Date
+  paymentStatus      PaymentStatus   @map("payment_status")
+  paymentMode        SalePaymentMode @map("payment_mode")
+  subtotalAmount     Decimal         @map("subtotal_amount") @db.Decimal(18, 2)
+  discountAmount     Decimal         @default(0) @map("discount_amount") @db.Decimal(18, 2)
+  taxAmount          Decimal         @default(0) @map("tax_amount") @db.Decimal(18, 2)
+  totalAmount        Decimal         @map("total_amount") @db.Decimal(18, 2)
+  cashAmount         Decimal         @default(0) @map("cash_amount") @db.Decimal(18, 2)
+  creditAmount       Decimal         @default(0) @map("credit_amount") @db.Decimal(18, 2)
+  settledAmount      Decimal         @default(0) @map("settled_amount") @db.Decimal(18, 2)
+  outstandingAmount  Decimal         @default(0) @map("outstanding_amount") @db.Decimal(18, 2)
+  notes              String?         @db.Text
+  createdAt          DateTime        @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy          String?         @map("created_by")
+  updatedAt          DateTime?       @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy          String?         @map("updated_by")
+  submittedAt        DateTime?       @map("submitted_at") @db.DateTime(6)
+  submittedBy        String?         @map("submitted_by")
+  approvedAt         DateTime?       @map("approved_at") @db.DateTime(6)
+  approvedBy         String?         @map("approved_by")
+  cancelledAt        DateTime?       @map("cancelled_at") @db.DateTime(6)
+  cancelledBy        String?         @map("cancelled_by")
+  deletedAt          DateTime?       @map("deleted_at") @db.DateTime(6)
+  deletedBy          String?         @map("deleted_by")
+
+  @@index([distributionTripId])
+  @@index([vehicleId])
+  @@index([storageLocationId])
+  @@index([cashHolderId])
+  @@index([customerId])
+  @@index([paymentStatus])
+  @@index([status])
+  @@map("sales_invoices")
+}
+
+model SalesInvoiceLine {
+  id             String    @id @default(uuid())
+  salesInvoiceId String    @map("sales_invoice_id")
+  lineNo         Int       @map("line_no")
+  productId      String    @map("product_id")
+  unitId         String    @map("unit_id")
+  qty            Decimal   @db.Decimal(18, 6)
+  unitPrice      Decimal   @map("unit_price") @db.Decimal(18, 6)
+  discountAmount Decimal   @default(0) @map("discount_amount") @db.Decimal(18, 2)
+  lineTotal      Decimal   @map("line_total") @db.Decimal(18, 2)
+  notes          String?   @db.Text
+  createdAt      DateTime  @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy      String?   @map("created_by")
+  updatedAt      DateTime? @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy      String?   @map("updated_by")
+
+  @@unique([salesInvoiceId, lineNo])
+  @@index([productId])
+  @@map("sales_invoice_lines")
+}
+
+model ReceiptVoucher {
+  id                 String         @id @default(uuid())
+  documentNo         String         @unique @map("document_no") @db.VarChar(50)
+  documentDate       DateTime       @map("document_date") @db.Date
+  postingDate        DateTime       @map("posting_date") @db.Date
+  status             DocumentStatus
+  customerId         String         @map("customer_id")
+  distributionTripId String?        @map("distribution_trip_id")
+  cashHolderId       String         @map("cash_holder_id")
+  paymentMethodId    String         @map("payment_method_id")
+  referenceNo        String?        @map("reference_no") @db.VarChar(100)
+  totalAmount        Decimal        @map("total_amount") @db.Decimal(18, 2)
+  allocatedAmount    Decimal        @default(0) @map("allocated_amount") @db.Decimal(18, 2)
+  unallocatedAmount  Decimal        @default(0) @map("unallocated_amount") @db.Decimal(18, 2)
+  notes              String?        @db.Text
+  createdAt          DateTime       @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy          String?        @map("created_by")
+  updatedAt          DateTime?      @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy          String?        @map("updated_by")
+  submittedAt        DateTime?      @map("submitted_at") @db.DateTime(6)
+  submittedBy        String?        @map("submitted_by")
+  approvedAt         DateTime?      @map("approved_at") @db.DateTime(6)
+  approvedBy         String?        @map("approved_by")
+  cancelledAt        DateTime?      @map("cancelled_at") @db.DateTime(6)
+  cancelledBy        String?        @map("cancelled_by")
+  deletedAt          DateTime?      @map("deleted_at") @db.DateTime(6)
+  deletedBy          String?        @map("deleted_by")
+
+  @@index([customerId])
+  @@index([distributionTripId])
+  @@index([cashHolderId])
+  @@index([status])
+  @@map("receipt_vouchers")
+}
+
+model ExpenseVoucher {
+  id               String         @id @default(uuid())
+  documentNo       String         @unique @map("document_no") @db.VarChar(50)
+  documentDate     DateTime       @map("document_date") @db.Date
+  postingDate      DateTime       @map("posting_date") @db.Date
+  status           DocumentStatus
+  cashHolderId     String         @map("cash_holder_id")
+  paymentMethodId  String         @map("payment_method_id")
+  referenceNo      String?        @map("reference_no") @db.VarChar(100)
+  beneficiaryName  String?        @map("beneficiary_name") @db.VarChar(150)
+  expenseCategory  String?        @map("expense_category") @db.VarChar(100)
+  totalAmount      Decimal        @map("total_amount") @db.Decimal(18, 2)
+  notes            String?        @db.Text
+  createdAt        DateTime       @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy        String?        @map("created_by")
+  updatedAt        DateTime?      @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy        String?        @map("updated_by")
+  submittedAt      DateTime?      @map("submitted_at") @db.DateTime(6)
+  submittedBy      String?        @map("submitted_by")
+  approvedAt       DateTime?      @map("approved_at") @db.DateTime(6)
+  approvedBy       String?        @map("approved_by")
+  cancelledAt      DateTime?      @map("cancelled_at") @db.DateTime(6)
+  cancelledBy      String?        @map("cancelled_by")
+  deletedAt        DateTime?      @map("deleted_at") @db.DateTime(6)
+  deletedBy        String?        @map("deleted_by")
+
+  @@index([cashHolderId])
+  @@index([paymentMethodId])
+  @@index([status])
+  @@map("expense_vouchers")
+}
+
+model ReceiptAllocation {
+  id               String           @id @default(uuid())
+  receiptVoucherId String           @map("receipt_voucher_id")
+  salesInvoiceId   String           @map("sales_invoice_id")
+  allocatedAmount  Decimal          @map("allocated_amount") @db.Decimal(18, 2)
+  allocationStatus AllocationStatus @map("allocation_status")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy        String?          @map("created_by")
+
+  @@unique([receiptVoucherId, salesInvoiceId])
+  @@index([salesInvoiceId])
+  @@map("receipt_allocations")
+}
+
+model SalesReturnVoucher {
+  id                  String         @id @default(uuid())
+  documentNo          String         @unique @map("document_no") @db.VarChar(50)
+  documentDate        DateTime       @map("document_date") @db.Date
+  postingDate         DateTime       @map("posting_date") @db.Date
+  status              DocumentStatus
+  customerId          String         @map("customer_id")
+  distributionTripId  String?        @map("distribution_trip_id")
+  sourceSalesInvoiceId String        @map("source_sales_invoice_id")
+  returnLocationId    String         @map("return_location_id")
+  reasonCodeId        String?        @map("reason_code_id")
+  totalAmount         Decimal        @map("total_amount") @db.Decimal(18, 2)
+  cashRefundAmount    Decimal        @default(0) @map("cash_refund_amount") @db.Decimal(18, 2)
+  creditAmount        Decimal        @default(0) @map("credit_amount") @db.Decimal(18, 2)
+  notes               String?        @db.Text
+  createdAt           DateTime       @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy           String?        @map("created_by")
+  updatedAt           DateTime?      @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy           String?        @map("updated_by")
+  submittedAt         DateTime?      @map("submitted_at") @db.DateTime(6)
+  submittedBy         String?        @map("submitted_by")
+  approvedAt          DateTime?      @map("approved_at") @db.DateTime(6)
+  approvedBy          String?        @map("approved_by")
+  cancelledAt         DateTime?      @map("cancelled_at") @db.DateTime(6)
+  cancelledBy         String?        @map("cancelled_by")
+  deletedAt           DateTime?      @map("deleted_at") @db.DateTime(6)
+  deletedBy           String?        @map("deleted_by")
+
+  @@index([customerId])
+  @@index([distributionTripId])
+  @@index([sourceSalesInvoiceId])
+  @@index([returnLocationId])
+  @@index([status])
+  @@map("sales_return_vouchers")
+}
+
+model SalesReturnLine {
+  id                    String    @id @default(uuid())
+  salesReturnVoucherId  String    @map("sales_return_voucher_id")
+  lineNo                Int       @map("line_no")
+  sourceSalesInvoiceLineId String? @map("source_sales_invoice_line_id")
+  productId             String    @map("product_id")
+  unitId                String    @map("unit_id")
+  qty                   Decimal   @db.Decimal(18, 6)
+  unitPrice             Decimal   @map("unit_price") @db.Decimal(18, 6)
+  lineTotal             Decimal   @map("line_total") @db.Decimal(18, 2)
+  reasonCodeId          String?   @map("reason_code_id")
+  notes                 String?   @db.Text
+  createdAt             DateTime  @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy             String?   @map("created_by")
+  updatedAt             DateTime? @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy             String?   @map("updated_by")
+
+  @@unique([salesReturnVoucherId, lineNo])
+  @@index([productId])
+  @@map("sales_return_lines")
+}
+
+model InventoryCountDocument {
+  id                           String         @id @default(uuid())
+  documentNo                   String         @unique @map("document_no") @db.VarChar(50)
+  documentDate                 DateTime       @map("document_date") @db.Date
+  postingDate                  DateTime       @map("posting_date") @db.Date
+  status                       DocumentStatus
+  storageLocationId            String         @map("storage_location_id")
+  generatedAdjustmentVoucherId String?        @map("generated_adjustment_voucher_id")
+  notes                        String?        @db.Text
+  createdAt                    DateTime       @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy                    String?        @map("created_by")
+  updatedAt                    DateTime?      @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy                    String?        @map("updated_by")
+  submittedAt                  DateTime?      @map("submitted_at") @db.DateTime(6)
+  submittedBy                  String?        @map("submitted_by")
+  approvedAt                   DateTime?      @map("approved_at") @db.DateTime(6)
+  approvedBy                   String?        @map("approved_by")
+  cancelledAt                  DateTime?      @map("cancelled_at") @db.DateTime(6)
+  cancelledBy                  String?        @map("cancelled_by")
+  deletedAt                    DateTime?      @map("deleted_at") @db.DateTime(6)
+  deletedBy                    String?        @map("deleted_by")
+
+  @@index([storageLocationId])
+  @@index([generatedAdjustmentVoucherId])
+  @@index([status])
+  @@map("inventory_count_documents")
+}
+
+model InventoryCountLine {
+  id                       String    @id @default(uuid())
+  inventoryCountDocumentId String    @map("inventory_count_document_id")
+  lineNo                   Int       @map("line_no")
+  productId                String    @map("product_id")
+  unitId                   String    @map("unit_id")
+  systemQty                Decimal   @default(0) @map("system_qty") @db.Decimal(18, 6)
+  countedQty               Decimal   @map("counted_qty") @db.Decimal(18, 6)
+  differenceQty            Decimal   @map("difference_qty") @db.Decimal(18, 6)
+  unitCost                 Decimal?  @map("unit_cost") @db.Decimal(18, 6)
+  lineValue                Decimal?  @map("line_value") @db.Decimal(18, 2)
+  notes                    String?   @db.Text
+  createdAt                DateTime  @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy                String?   @map("created_by")
+  updatedAt                DateTime? @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy                String?   @map("updated_by")
+
+  @@unique([inventoryCountDocumentId, lineNo])
+  @@index([productId])
+  @@map("inventory_count_lines")
+}
+
+model StockAdjustmentVoucher {
+  id                 String         @id @default(uuid())
+  documentNo         String         @unique @map("document_no") @db.VarChar(50)
+  documentDate       DateTime       @map("document_date") @db.Date
+  postingDate        DateTime       @map("posting_date") @db.Date
+  status             DocumentStatus
+  storageLocationId  String         @map("storage_location_id")
+  distributionTripId String?        @map("distribution_trip_id")
+  reasonCodeId       String         @map("reason_code_id")
+  notes              String?        @db.Text
+  createdAt          DateTime       @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy          String?        @map("created_by")
+  updatedAt          DateTime?      @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy          String?        @map("updated_by")
+  submittedAt        DateTime?      @map("submitted_at") @db.DateTime(6)
+  submittedBy        String?        @map("submitted_by")
+  approvedAt         DateTime?      @map("approved_at") @db.DateTime(6)
+  approvedBy         String?        @map("approved_by")
+  cancelledAt        DateTime?      @map("cancelled_at") @db.DateTime(6)
+  cancelledBy        String?        @map("cancelled_by")
+  deletedAt          DateTime?      @map("deleted_at") @db.DateTime(6)
+  deletedBy          String?        @map("deleted_by")
+
+  @@index([storageLocationId])
+  @@index([distributionTripId])
+  @@index([status])
+  @@map("stock_adjustment_vouchers")
+}
+
+model StockAdjustmentLine {
+  id                      String              @id @default(uuid())
+  stockAdjustmentVoucherId String             @map("stock_adjustment_voucher_id")
+  lineNo                  Int                 @map("line_no")
+  productId               String              @map("product_id")
+  unitId                  String              @map("unit_id")
+  adjustmentDirection     AdjustmentDirection @map("adjustment_direction")
+  qty                     Decimal             @db.Decimal(18, 6)
+  unitCost                Decimal?            @map("unit_cost") @db.Decimal(18, 6)
+  lineValue               Decimal?            @map("line_value") @db.Decimal(18, 2)
+  notes                   String?             @db.Text
+  createdAt               DateTime            @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy               String?             @map("created_by")
+  updatedAt               DateTime?           @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy               String?             @map("updated_by")
+
+  @@unique([stockAdjustmentVoucherId, lineNo])
+  @@index([productId])
+  @@map("stock_adjustment_lines")
+}
+
+model StockLedgerEntry {
+  id                 String            @id @default(uuid())
+  postingDate        DateTime          @map("posting_date") @db.Date
+  sourceDocumentType String            @map("source_document_type") @db.VarChar(100)
+  sourceDocumentId   String            @map("source_document_id")
+  sourceLineId       String?           @map("source_line_id")
+  distributionTripId String?           @map("distribution_trip_id")
+  productId          String            @map("product_id")
+  storageLocationId  String            @map("storage_location_id")
+  movementType       StockMovementType @map("movement_type")
+  qtyIn              Decimal           @default(0) @map("qty_in") @db.Decimal(18, 6)
+  qtyOut             Decimal           @default(0) @map("qty_out") @db.Decimal(18, 6)
+  signedQty          Decimal           @map("signed_qty") @db.Decimal(18, 6)
+  unitCost           Decimal?          @map("unit_cost") @db.Decimal(18, 6)
+  lineValue          Decimal?          @map("line_value") @db.Decimal(18, 2)
+  entryStatus        LedgerEntryStatus @default(POSTED) @map("entry_status")
+  reversalOfEntryId  String?           @map("reversal_of_entry_id")
+  postedAt           DateTime          @default(now()) @map("posted_at") @db.DateTime(6)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy          String?           @map("created_by")
+
+  @@index([productId, storageLocationId, postingDate])
+  @@index([sourceDocumentType, sourceDocumentId])
+  @@index([distributionTripId])
+  @@index([entryStatus])
+  @@map("stock_ledger_entries")
+}
+
+model CustomerLedgerEntry {
+  id                  String                  @id @default(uuid())
+  postingDate         DateTime                @map("posting_date") @db.Date
+  sourceDocumentType  String                  @map("source_document_type") @db.VarChar(100)
+  sourceDocumentId    String                  @map("source_document_id")
+  sourceLineId        String?                 @map("source_line_id")
+  distributionTripId  String?                 @map("distribution_trip_id")
+  customerId          String                  @map("customer_id")
+  targetSalesInvoiceId String?                @map("target_sales_invoice_id")
+  entryType           CustomerLedgerEntryType @map("entry_type")
+  entrySide           LedgerEntrySide         @map("entry_side")
+  amount              Decimal                 @db.Decimal(18, 2)
+  currencyCode        String                  @default("SYP") @map("currency_code") @db.VarChar(3)
+  dueDate             DateTime?               @map("due_date") @db.Date
+  entryStatus         LedgerEntryStatus       @default(POSTED) @map("entry_status")
+  reversalOfEntryId   String?                 @map("reversal_of_entry_id")
+  postedAt            DateTime                @default(now()) @map("posted_at") @db.DateTime(6)
+  createdAt           DateTime                @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy           String?                 @map("created_by")
+
+  @@index([customerId, postingDate])
+  @@index([targetSalesInvoiceId])
+  @@index([sourceDocumentType, sourceDocumentId])
+  @@index([entryStatus])
+  @@map("customer_ledger_entries")
+}
+
+model SupplierLedgerEntry {
+  id                    String                  @id @default(uuid())
+  postingDate           DateTime                @map("posting_date") @db.Date
+  sourceDocumentType    String                  @map("source_document_type") @db.VarChar(100)
+  sourceDocumentId      String                  @map("source_document_id")
+  sourceLineId          String?                 @map("source_line_id")
+  supplierId            String                  @map("supplier_id")
+  targetPurchaseInvoiceId String?               @map("target_purchase_invoice_id")
+  entryType             SupplierLedgerEntryType @map("entry_type")
+  entrySide             LedgerEntrySide         @map("entry_side")
+  amount                Decimal                 @db.Decimal(18, 2)
+  currencyCode          String                  @default("SYP") @map("currency_code") @db.VarChar(3)
+  dueDate               DateTime?               @map("due_date") @db.Date
+  entryStatus           LedgerEntryStatus       @default(POSTED) @map("entry_status")
+  reversalOfEntryId     String?                 @map("reversal_of_entry_id")
+  postedAt              DateTime                @default(now()) @map("posted_at") @db.DateTime(6)
+  createdAt             DateTime                @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy             String?                 @map("created_by")
+
+  @@index([supplierId, postingDate])
+  @@index([targetPurchaseInvoiceId])
+  @@index([sourceDocumentType, sourceDocumentId])
+  @@index([entryStatus])
+  @@map("supplier_ledger_entries")
+}
+
+model CashLedgerEntry {
+  id                 String            @id @default(uuid())
+  postingDate        DateTime          @map("posting_date") @db.Date
+  sourceDocumentType String            @map("source_document_type") @db.VarChar(100)
+  sourceDocumentId   String            @map("source_document_id")
+  sourceLineId       String?           @map("source_line_id")
+  distributionTripId String?           @map("distribution_trip_id")
+  cashHolderId       String            @map("cash_holder_id")
+  counterpartyType   CounterpartyType  @map("counterparty_type")
+  counterpartyId     String?           @map("counterparty_id")
+  paymentMethodId    String?           @map("payment_method_id")
+  movementType       CashMovementType  @map("movement_type")
+  amount             Decimal           @db.Decimal(18, 2)
+  signedAmount       Decimal           @map("signed_amount") @db.Decimal(18, 2)
+  entryStatus        LedgerEntryStatus @default(POSTED) @map("entry_status")
+  reversalOfEntryId  String?           @map("reversal_of_entry_id")
+  postedAt           DateTime          @default(now()) @map("posted_at") @db.DateTime(6)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy          String?           @map("created_by")
+
+  @@index([cashHolderId, postingDate])
+  @@index([sourceDocumentType, sourceDocumentId])
+  @@index([distributionTripId])
+  @@index([entryStatus])
+  @@map("cash_ledger_entries")
+}
+
+model VehicleCustodyLedgerEntry {
+  id                 String                     @id @default(uuid())
+  postingDate        DateTime                   @map("posting_date") @db.Date
+  sourceDocumentType String                     @map("source_document_type") @db.VarChar(100)
+  sourceDocumentId   String                     @map("source_document_id")
+  sourceLineId       String?                    @map("source_line_id")
+  distributionTripId String?                    @map("distribution_trip_id")
+  vehicleId          String                     @map("vehicle_id")
+  custodyDimension   CustodyDimension           @map("custody_dimension")
+  productId          String?                    @map("product_id")
+  movementType       VehicleCustodyMovementType @map("movement_type")
+  qtyIn              Decimal?                   @default(0) @map("qty_in") @db.Decimal(18, 6)
+  qtyOut             Decimal?                   @default(0) @map("qty_out") @db.Decimal(18, 6)
+  signedQty          Decimal?                   @map("signed_qty") @db.Decimal(18, 6)
+  amountIn           Decimal?                   @default(0) @map("amount_in") @db.Decimal(18, 2)
+  amountOut          Decimal?                   @default(0) @map("amount_out") @db.Decimal(18, 2)
+  signedAmount       Decimal?                   @map("signed_amount") @db.Decimal(18, 2)
+  entryStatus        LedgerEntryStatus          @default(POSTED) @map("entry_status")
+  reversalOfEntryId  String?                    @map("reversal_of_entry_id")
+  postedAt           DateTime                   @default(now()) @map("posted_at") @db.DateTime(6)
+  createdAt          DateTime                   @default(now()) @map("created_at") @db.DateTime(6)
+  createdBy          String?                    @map("created_by")
+
+  @@index([vehicleId, distributionTripId, custodyDimension, postingDate])
+  @@index([vehicleId, productId, postingDate])
+  @@index([sourceDocumentType, sourceDocumentId])
+  @@index([entryStatus])
+  @@map("vehicle_custody_ledger_entries")
+}
+
+model InventoryBalance {
+  id                String    @id @default(uuid())
+  productId         String    @map("product_id")
+  storageLocationId String    @map("storage_location_id")
+  qtyOnHand         Decimal   @default(0) @map("qty_on_hand") @db.Decimal(18, 6)
+  lowAlertThreshold Int?      @map("low_alert_threshold")
+  highAlertThreshold Int?     @map("high_alert_threshold")
+  lastPostedAt      DateTime  @default(now()) @map("last_posted_at") @db.DateTime(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.DateTime(6)
+
+  @@unique([productId, storageLocationId])
+  @@index([storageLocationId])
+  @@map("inventory_balances")
+}
+
+model CustomerBalance {
+  id                String    @id @default(uuid())
+  customerId        String    @unique @map("customer_id")
+  outstandingAmount Decimal   @default(0) @map("outstanding_amount") @db.Decimal(18, 2)
+  lastPostedAt      DateTime  @default(now()) @map("last_posted_at") @db.DateTime(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.DateTime(6)
+
+  @@map("customer_balances")
+}
+
+model SupplierBalance {
+  id                String    @id @default(uuid())
+  supplierId        String    @unique @map("supplier_id")
+  outstandingAmount Decimal   @default(0) @map("outstanding_amount") @db.Decimal(18, 2)
+  lastPostedAt      DateTime  @default(now()) @map("last_posted_at") @db.DateTime(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.DateTime(6)
+
+  @@map("supplier_balances")
+}
+
+model CashBalance {
+  id            String    @id @default(uuid())
+  cashHolderId  String    @unique @map("cash_holder_id")
+  currentAmount Decimal   @default(0) @map("current_amount") @db.Decimal(18, 2)
+  lastPostedAt  DateTime  @default(now()) @map("last_posted_at") @db.DateTime(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.DateTime(6)
+
+  @@map("cash_balances")
+}
+
+model VehicleCustodyBalance {
+  id                 String           @id @default(uuid())
+  distributionTripId String           @map("distribution_trip_id")
+  vehicleId          String           @map("vehicle_id")
+  custodyDimension   CustodyDimension @map("custody_dimension")
+  productId          String?          @map("product_id")
+  qtyBalance         Decimal?         @map("qty_balance") @db.Decimal(18, 6)
+  amountBalance      Decimal?         @map("amount_balance") @db.Decimal(18, 2)
+  lastPostedAt       DateTime         @default(now()) @map("last_posted_at") @db.DateTime(6)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.DateTime(6)
+
+  @@unique([distributionTripId, vehicleId, custodyDimension, productId])
+  @@index([vehicleId])
+  @@index([distributionTripId])
+  @@map("vehicle_custody_balances")
+}
+
+model AppSetting {
+  id                          String                  @id @default(uuid())
+  singletonKey                String                  @unique @default("default") @map("singleton_key") @db.VarChar(50)
+  appName                     String                  @default("نظام المحاسبة والتوزيع") @map("app_name") @db.VarChar(150)
+  appTagline                  String?                 @map("app_tagline") @db.VarChar(255)
+  logoUrl                     String?                 @map("logo_url") @db.VarChar(500)
+  logoDayUrl                  String?                 @map("logo_day_url") @db.VarChar(500)
+  logoNightUrl                String?                 @map("logo_night_url") @db.VarChar(500)
+  supportPhone                String?                 @map("support_phone") @db.VarChar(50)
+  supportEmail                String?                 @map("support_email") @db.VarChar(150)
+  address                     String?                 @db.Text
+  baseCurrency                String                  @default("SYP") @map("base_currency") @db.VarChar(10)
+  enabledCurrencies           Json                    @map("enabled_currencies")
+  usdToSypRate                Decimal                 @default(0) @map("usd_to_syp_rate") @db.Decimal(18, 4)
+  eurToSypRate                Decimal                 @default(0) @map("eur_to_syp_rate") @db.Decimal(18, 4)
+  tryToSypRate                Decimal                 @default(0) @map("try_to_syp_rate") @db.Decimal(18, 4)
+  timezone                    String                  @default("Asia/Damascus") @db.VarChar(100)
+  dateFormat                  String                  @default("dd/MM/yyyy") @map("date_format") @db.VarChar(50)
+  invoiceFooter               String?                 @map("invoice_footer") @db.Text
+  salesInvoiceTitle           String                  @default("فاتورة مبيعات") @map("sales_invoice_title") @db.VarChar(120)
+  purchaseInvoiceTitle        String                  @default("فاتورة شراء") @map("purchase_invoice_title") @db.VarChar(120)
+  invoiceHeaderText           String?                 @map("invoice_header_text") @db.VarChar(255)
+  invoiceTermsText            String?                 @map("invoice_terms_text") @db.Text
+  invoiceSignatureText        String?                 @map("invoice_signature_text") @db.VarChar(255)
+  invoiceAccentColor          String                  @default("#8B5E34") @map("invoice_accent_color") @db.VarChar(20)
+  invoiceShowLogo             Boolean                 @default(true) @map("invoice_show_logo")
+  invoiceShowAddress          Boolean                 @default(true) @map("invoice_show_address")
+  invoiceShowContact          Boolean                 @default(true) @map("invoice_show_contact")
+  salesInvoicePrefix          String                  @default("SI-") @map("sales_invoice_prefix") @db.VarChar(20)
+  purchaseInvoicePrefix       String                  @default("PI-") @map("purchase_invoice_prefix") @db.VarChar(20)
+  invoiceNumberPadding        Int                     @default(3) @map("invoice_number_padding")
+  lowStockAlertThreshold      Int                     @default(10) @map("low_stock_alert_threshold")
+  highStockAlertThreshold     Int                     @default(1000) @map("high_stock_alert_threshold")
+  stockReminderEnabled        Boolean                 @default(true) @map("stock_reminder_enabled")
+  stockReminderStartTime      String                  @default("09:00") @map("stock_reminder_start_time") @db.VarChar(5)
+  stockReminderIntervalHours  Int                     @default(4) @map("stock_reminder_interval_hours")
+  stockReminderMaxPerDay      Int                     @default(3) @map("stock_reminder_max_per_day")
+  productsManagerPasswordHash String?                 @map("products_manager_password_hash") @db.VarChar(255)
+  profitReportPasswordHash    String?                 @map("profit_report_password_hash") @db.VarChar(255)
+  createdAt                   DateTime                @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt                   DateTime                @updatedAt @map("updated_at") @db.DateTime(6)
+  updatedBy                   String?                 @map("updated_by")
+
+  @@map("app_settings")
+}

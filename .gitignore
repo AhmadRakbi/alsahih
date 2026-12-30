@@ -1,11 +1,11 @@
 ﻿*
 !/.gitignore
 !/backend/
-/backend/**
+!/backend/**
 !/frontend/
-/frontend/**
+!/frontend/**
 !/shared/
-/shared/**
+!/shared/**
 !/run-csharp-desktop.bat
 !/run-web-auto.bat
 
