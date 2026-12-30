@@ -1,13 +1,6 @@
-﻿*
-!/.gitignore
-!/backend/
-!/backend/**
-!/frontend/
-!/frontend/**
-!/shared/
-!/shared/**
-!/run-csharp-desktop.bat
-!/run-web-auto.bat
+﻿/backup-before-rebuild-*/
+/desktop-csharp/
+/نسخة العميل الجاهزة للتثبيت/
 
 **/node_modules/
 **/dist/
